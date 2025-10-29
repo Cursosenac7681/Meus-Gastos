@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Gastos Diários — Meu Dinheiro Fácil</title>
+  <meta name="description" content="App simples de gastos diários - funciona offline com LocalStorage" />
+  <style>
+    :root{
+      --bg:#0f172a; --card:#0b1220; --accent:#3B82F6; --muted:#94a3b8; --glass: rgba(255,255,255,0.03);
+      --success:#10b981; --danger:#ef4444;
+      font-family: Inter, Arial, sans-serif;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0; min-height:100vh; background:linear-gradient(180deg,#071024 0%, #071733 100%);
+      color:#e6eef8; display:flex; align-items:center; justify-content:center; padding:20px;
+    }
+    .app{
+      width:100%; max-width:1100px; 
+      background:linear-gradient(180deg,var(--card), #071022 120%);
+      border-radius:14px; box-shadow: 0 8px 30px rgba(2,6,23,0.7);
+      padding:20px;
+      display:grid;
+      grid-template-columns: 1fr 330px; /* ✅ largura da lateral ajustada */
+      gap:24px;
+    }
+    header{grid-column:1/-1; display:flex; gap:12px; align-items:center; justify-content:space-between}
+    header h1{margin:0;font-size:18px; letter-spacing:0.2px}
+    header p{margin:0;color:var(--muted); font-size:13px}
+    .main{
+      padding:14px; background:var(--glass); border-radius:10px; min-height:300px;
+      display:flex; flex-direction:column;
+    }
+    .side{
+      padding:14px; background:rgba(255,255,255,0.02); border-radius:10px; 
+      display:flex; flex-direction:column; gap:16px; height:max-content;
+    }
+    form{display:grid; gap:8px}
+    label{font-size:13px; color:var(--muted)}
+    input[type="text"], input[type="number"], input[type="date"], select{
+      width:100%; padding:10px; border-radius:8px; border:1px solid rgba(255,255,255,0.04);
+      background:transparent; color:inherit; outline:none;
+    }
+    .row{display:flex; gap:8px}
+    .row > *{flex:1}
+    button{
+      background:linear-gradient(90deg,var(--accent),#2563eb); border:0; padding:10px 12px; color:#fff;
+      border-radius:8px; cursor:pointer; font-weight:600;
+    }
+    .btn-ghost{background:transparent; border:1px solid rgba(255,255,255,0.08); color:var(--muted)}
+    .list{margin-top:12px; display:flex; flex-direction:column; gap:8px; max-height:360px; overflow:auto; padding-right:6px}
+    .item{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px; border-radius:8px; background:rgba(255,255,255,0.015)}
+    .meta{display:flex; gap:10px; align-items:center}
+    .amount{font-weight:700}
+    .controls{display:flex; gap:6px}
+    .small{padding:6px 8px; border-radius:8px; font-size:13px}
+    .danger{background:transparent; color:var(--danger); border:1px solid rgba(255,0,0,0.1)}
+    .summary{display:flex; gap:8px; margin-bottom:10px; align-items:center; flex-wrap:wrap}
+    .card-small{padding:10px; border-radius:8px; background:linear-gradient(90deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01))}
+    footer{grid-column:1/-1; text-align:center; color:var(--muted); margin-top:10px; font-size:13px}
+    @media(max-width:880px){
+      .app{grid-template-columns:1fr; padding:12px}
+      .side{order:2; width:100%;}
+      .main{order:1;}
+    }
+    .empty{color:var(--muted); text-align:center; padding:20px}
+    .tot{font-size:20px}
+    .tiny{font-size:12px;color:var(--muted)}
+    .flex-center{display:flex; align-items:center; gap:8px}
+    .file{display:flex; gap:6px; align-items:center; flex-wrap:wrap}
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <header>
+      <div>
+        <h1>Gastos Diários — Meu Dinheiro Fácil</h1>
+        <p>Rápido, offline e simples. Salva localmente no seu aparelho.</p>
+      </div>
+      <div class="flex-center">
+        <div class="tiny">Versão: 1.0</div>
+        <button class="btn-ghost small" id="exportBtn">Exportar JSON</button>
+        <button class="btn-ghost small" id="importBtn">Importar</button>
+      </div>
+    </header>
+
+    <section class="main">
+      <form id="expenseForm">
+        <input type="hidden" id="editingId" value="">
+        <label>Descrição</label>
+        <input id="desc" type="text" placeholder="Ex: Mercado, ônibus..." required>
+        <div class="row">
+          <div>
+            <label>Valor (R$)</label>
+            <input id="amount" type="number" step="0.01" placeholder="12.50" required>
+          </div>
+          <div>
+            <label>Categoria</label>
+            <select id="category">
+              <option>Alimentação</option>
+              <option>Transporte</option>
+              <option>Moradia</option>
+              <option>Saúde</option>
+              <option>Outros</option>
+            </select>
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label>Data</label>
+            <input id="date" type="date" required>
+          </div>
+          <div>
+            <label>&nbsp;</label>
+            <div style="display:flex; gap:8px">
+              <button id="saveBtn" type="submit">Salvar</button>
+              <button id="resetBtn" type="button" class="btn-ghost">Limpar</button>
+            </div>
+          </div>
+        </div>
+      </form>
+
+      <div style="margin-top:12px">
+        <div class="summary">
+          <div class="card-small">
+            <div class="tiny">Total</div>
+            <div class="tot" id="total">R$ 0,00</div>
+          </div>
+          <div class="card-small">
+            <div class="tiny">Entradas</div>
+            <div id="count" class="tiny">0 itens</div>
+          </div>
+          <div style="margin-left:auto">
+            <label class="tiny">Filtrar</label>
+            <div class="row">
+              <input type="date" id="from">
+              <input type="date" id="to">
+              <button id="filterBtn" class="btn-ghost small">Aplicar</button>
+              <button id="clearFilter" class="btn-ghost small">Limpar</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="list" id="list"></div>
+      </div>
+    </section>
+
+    <aside class="side">
+      <div>
+        <h3 style="margin:0 0 8px 0">Resumo por mês</h3>
+        <div id="monthly" class="tiny"></div>
+      </div>
+      <div>
+        <h3 style="margin:0 0 8px 0">Buscar / Ordenar</h3>
+        <input id="search" placeholder="Buscar descrição ou categoria">
+        <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap">
+          <button id="sortDate" class="btn-ghost small">Ordenar Data</button>
+          <button id="sortAmount" class="btn-ghost small">Ordenar Valor</button>
+        </div>
+      </div>
+      <div>
+        <h3 style="margin:0 0 8px 0">Backup / Restaurar</h3>
+        <div class="file tiny">
+          <input id="fileInput" type="file" accept="application/json">
+          <button id="importFile" class="btn-ghost small">Carregar JSON</button>
+        </div>
+        <div style="margin-top:8px" class="tiny">Dica: exporte o JSON para backup ou enviar para o professor.</div>
+      </div>
+      <div>
+        <h3 style="margin:0 0 8px 0">Ajuda</h3>
+        <div class="tiny">
+          - App salva tudo no seu navegador (LocalStorage).<br>
+          - Para instalar como app no Android use AppsGeyser com a URL do site.<br>
+          - Você pode exportar JSON e enviar por e-mail ou Drive.
+        </div>
+      </div>
+    </aside>
+
+    <footer>Desenvolvido com ❤️ — Meu Dinheiro Fácil</footer>
+  </div>
+
+<script>
+(function(){
+  const STORAGE_KEY = 'meuDinheiroV1';
+  const form = document.getElementById('expenseForm');
+  const desc = document.getElementById('desc');
+  const amount = document.getElementById('amount');
+  const category = document.getElementById('category');
+  const dateEl = document.getElementById('date');
+  const listEl = document.getElementById('list');
+  const totalEl = document.getElementById('total');
+  const countEl = document.getElementById('count');
+  const editingId = document.getElementById('editingId');
+  const search = document.getElementById('search');
+  const sortDate = document.getElementById('sortDate');
+  const sortAmount = document.getElementById('sortAmount');
+  const from = document.getElementById('from');
+  const to = document.getElementById('to');
+  const filterBtn = document.getElementById('filterBtn');
+  const clearFilter = document.getElementById('clearFilter');
+  const exportBtn = document.getElementById('exportBtn');
+  const importBtn = document.getElementById('importBtn');
+  const fileInput = document.getElementById('fileInput');
+  const importFile = document.getElementById('importFile');
+
+  const today = new Date().toISOString().substring(0,10);
+  dateEl.value = today;
+
+  const load = ()=> JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]');
+  const save = data => { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); render(data); };
+  const fmt = v => 'R$ '+Number(v).toFixed(2).replace('.',',');
+
+  function render(data){
+    let arr = [...data];
+    const q = search.value.trim().toLowerCase();
+    if(q) arr = arr.filter(i=> i.desc.toLowerCase().includes(q) || i.category.toLowerCase().includes(q));
+    if(from.value) arr = arr.filter(i=> i.date >= from.value);
+    if(to.value) arr = arr.filter(i=> i.date <= to.value);
+    arr.sort((a,b)=> b.date.localeCompare(a.date));
+    listEl.innerHTML = arr.length ? '' : '<div class="empty">Nenhum gasto registrado.</div>';
+    arr.forEach(it=>{
+      const el = document.createElement('div'); el.className='item';
+      el.innerHTML = `
+        <div>
+          <strong>${it.desc}</strong>
+          <div class="tiny">${it.date} · ${it.category}</div>
+        </div>
+        <div class="flex-center">
+          <div class="amount">${fmt(it.amount)}</div>
+          <div class="controls">
+            <button class="small btn-ghost">Editar</button>
+            <button class="small danger">Apagar</button>
+          </div>
+        </div>`;
+      const [editBtn, delBtn] = el.querySelectorAll('button');
+      editBtn.onclick = ()=> startEdit(it.id);
+      delBtn.onclick = ()=>{ if(confirm('Apagar?')){ save(data.filter(d=>d.id!==it.id)); } };
+      listEl.appendChild(el);
+    });
+    totalEl.textContent = fmt(data.reduce((s,i)=>s+Number(i.amount),0));
+    countEl.textContent = data.length+' itens';
+    renderMonthly(data);
+  }
+
+  function renderMonthly(data){
+    const map={};
+    data.forEach(i=> map[i.date.slice(0,7)] = (map[i.date.slice(0,7)]||0)+Number(i.amount));
+    const html = Object.entries(map).sort().reverse()
+      .map(([k,v])=>`<div>${k}: <strong>${fmt(v)}</strong></div>`).join('');
+    document.getElementById('monthly').innerHTML = html||'<div>Sem dados.</div>';
+  }
+
+  function startEdit(id){
+    const it = load().find(i=>i.id===id);
+    if(!it) return;
+    desc.value=it.desc; amount.value=it.amount; category.value=it.category; dateEl.value=it.date;
+    editingId.value=id; window.scrollTo({top:0,behavior:'smooth'});
+  }
+
+  form.onsubmit=e=>{
+    e.preventDefault();
+    const val={desc:desc.value.trim(),amount:Number(amount.value),category:category.value,date:dateEl.value};
+    if(!val.desc||!val.amount||!val.date) return alert('Preencha tudo.');
+    let data=load();
+    if(editingId.value){ data=data.map(i=>i.id===editingId.value?{...i,...val}:i); editingId.value=''; }
+    else data.push({...val,id:Date.now().toString(36)});
+    save(data); form.reset(); dateEl.value=today;
+  };
+  document.getElementById('resetBtn').onclick=()=>{form.reset();dateEl.value=today;editingId.value='';};
+  search.oninput=()=>render(load());
+  sortDate.onclick=()=>{save(load().sort((a,b)=>a.date.localeCompare(b.date)));};
+  sortAmount.onclick=()=>{save(load().sort((a,b)=>b.amount-a.amount));};
+  filterBtn.onclick=()=>render(load());
+  clearFilter.onclick=()=>{from.value='';to.value='';render(load());};
+  exportBtn.onclick=()=>{
+    const blob=new Blob([JSON.stringify(load(),null,2)],{type:'application/json'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='meu-dinheiro.json';a.click();
+  };
+  importBtn.onclick=()=>{
+    const json=prompt('Cole o JSON:'); if(!json) return;
+    try{const d=JSON.parse(json);if(Array.isArray(d)){save(d);alert('Importado!');}}catch{alert('JSON inválido.');}
+  };
+  importFile.onclick=()=>{
+    const f=fileInput.files[0]; if(!f) return alert('Escolha um arquivo.');
+    const r=new FileReader(); r.onload=e=>{try{const d=JSON.parse(e.target.result);if(Array.isArray(d)){save(d);alert('Importado!');}}catch{alert('Falha.');}};
+    r.readAsText(f);
+  };
+  render(load());
+})();
+</script>
+</body>
+</html>
